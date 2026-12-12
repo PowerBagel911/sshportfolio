@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"sshportfolio/content"
 )
 
 // model is the per-visitor UI state.
@@ -58,7 +59,15 @@ func (m model) View() tea.View {
 	var b strings.Builder
 
 	if m.open {
-		return tea.NewView("You opened: " + m.sections[m.selected])
+		switch m.sections[m.selected] {
+
+		case "About":
+			return tea.NewView(content.Tri.Bio)
+		case "Experience":
+			return tea.NewView(content.Tri.Jobs[0].Company + " - " + content.Tri.Jobs[0].Role)
+
+		}
+		return tea.NewView("coming soon")
 	}
 
 	for i, name := range m.sections {
