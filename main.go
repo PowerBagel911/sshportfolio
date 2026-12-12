@@ -11,9 +11,9 @@ import (
 // model is the per-visitor UI state.
 
 type model struct {
-	sections 	[]string // names shown in the menu
-	selected 	int      // index of the highlighted section
-	open 		bool
+	sections []string // names shown in the menu
+	selected int      // index of the highlighted section
+	open     bool
 }
 
 // newModel builds the starting state. wish calls this once per visit.
@@ -57,7 +57,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m model) View() tea.View {
 	var b strings.Builder
 
-	if (m.open){
+	if m.open {
 		return tea.NewView("You opened: " + m.sections[m.selected])
 	}
 
