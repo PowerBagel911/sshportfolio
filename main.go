@@ -8,39 +8,44 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// menu is the per-visitor UI state.
+// model is the per-visitor UI state.
 
-type menu struct {
-	sections []string // names shown in the menu
-	selected int      // index of the highlighted section
+type model struct {
+	sections 	[]string // names shown in the menu
+	selected 	int      // index of the highlighted section
+	open 		bool
 }
 
-// newMenu builds the starting state. wish calls this once per visit.
-func newMenu() menu {
-	return menu{
+// newModel builds the starting state. wish calls this once per visit.
+func newModel() model {
+	return model{
 		sections: []string{"About", "Experience", "Projects", "Contact"},
 		selected: 0,
 	}
 }
 
 // Init runs once at startup. nil = no command to run.
-func (m menu) Init() tea.Cmd {
+func (m model) Init() tea.Cmd {
 	return nil
 }
 
 // Update is the only place state changes: old model + message -> new model.
-func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "right", "l":
-			if m.selected < len(m.sections)-1 {
+			if !m.open && m.selected < len(m.sections)-1 {
 				m.selected++
 			}
 		case "left", "h":
-			if m.selected > 0 {
+			if !m.open && m.selected > 0 {
 				m.selected--
 			}
+		case "enter":
+			m.open = true
+		case "esc", "backspace":
+			m.open = false // back to the menu; selected is unchanged
 		case "q", "ctrl+c":
 			return m, tea.Quit
 		}
@@ -49,8 +54,12 @@ func (m menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // "View" only reads the model and describes the screen.
-func (m menu) View() tea.View {
+func (m model) View() tea.View {
 	var b strings.Builder
+
+	if (m.open){
+		return tea.NewView("You opened: " + m.sections[m.selected])
+	}
 
 	for i, name := range m.sections {
 		if i == m.selected {
@@ -63,15 +72,17 @@ func (m menu) View() tea.View {
 			b.WriteString("   ")
 		}
 	}
-	b.WriteString("\n\n← → to move, q to quit\n")
+	b.WriteString("\n\n← →, h l to move, q to quit\n")
 
 	return tea.NewView(b.String())
 }
 
 func main() {
-	var p *tea.Program = tea.NewProgram(newMenu())
+	var p *tea.Program = tea.NewProgram(newModel())
 
+	// Some error handling
 	var err error
+
 	_, err = p.Run()
 	if err != nil {
 		fmt.Println("error:", err)
