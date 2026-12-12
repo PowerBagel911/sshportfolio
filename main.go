@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"sshportfolio/content"
 )
 
@@ -56,7 +57,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // "View" only reads the model and describes the screen.
 func (m model) View() tea.View {
+
 	var b strings.Builder
+
+// -----------------------------------------------------------
+	// lipgloss styling library pink XD so good.
+	var selectedStyle lipgloss.Style = lipgloss.NewStyle().
+		Bold(true).
+		Foreground(lipgloss.Color("205")) // pink
+// -----------------------------------------------------------
 
 	if m.open {
 		switch m.sections[m.selected] {
@@ -86,9 +95,8 @@ func (m model) View() tea.View {
 	}
 
 	for i, name := range m.sections {
-		if i == m.selected {
-			b.WriteString("> ")
-			b.WriteString(name)
+		if (i == m.selected) {
+			b.WriteString(selectedStyle.Render("> " + name))
 			b.WriteString("   ")
 		} else {
 			b.WriteString("  ")
