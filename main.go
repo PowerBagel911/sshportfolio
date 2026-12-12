@@ -104,19 +104,31 @@ func (m model) View() tea.View {
 			b.WriteString("   ")
 		}
 	}
-	b.WriteString("\n\n← →, h l to move, q to quit\n")
+	var menuLine string = b.String()
 
-	// A pink rounded box.
+	// LEFT: the face art inside a pink rounded box.
 	var boxStyle lipgloss.Style = lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("205")).
+		BorderForeground(lipgloss.Color("240")).
 		Padding(1)
+	var left string = boxStyle.Render(faceArt)
 
-	var left string = boxStyle.Render("face goes here")
-	var right string = b.String()
+	// RIGHT: banner, tagline, menu and help, stacked top to bottom.
+	var banner string = gradient(bannerArt,
+		lipgloss.Color("205"), lipgloss.Color("#8A5CF6"), lipgloss.Color("#38BDF8"))
+
+	var right string = lipgloss.JoinVertical(lipgloss.Left,
+		banner,
+		"",
+		content.Tri.Tagline,
+		"",
+		menuLine,
+		"",
+		"← → / h l to move, enter to open, q to quit",
+	)
 
 	// Put the two blocks side by side, lined up at the top.
-	var page string = lipgloss.JoinHorizontal(lipgloss.Top, left, "  ", right)
+	var page string = lipgloss.JoinHorizontal(lipgloss.Top, left, "   ", right)
 
 	return tea.NewView(page)
 }
