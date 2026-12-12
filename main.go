@@ -60,12 +60,12 @@ func (m model) View() tea.View {
 
 	var b strings.Builder
 
-// -----------------------------------------------------------
+	// -----------------------------------------------------------
 	// lipgloss styling library pink XD so good.
 	var selectedStyle lipgloss.Style = lipgloss.NewStyle().
 		Bold(true).
 		Foreground(lipgloss.Color("205")) // pink
-// -----------------------------------------------------------
+	// -----------------------------------------------------------
 
 	if m.open {
 		switch m.sections[m.selected] {
@@ -95,7 +95,7 @@ func (m model) View() tea.View {
 	}
 
 	for i, name := range m.sections {
-		if (i == m.selected) {
+		if i == m.selected {
 			b.WriteString(selectedStyle.Render("> " + name))
 			b.WriteString("   ")
 		} else {
@@ -106,7 +106,19 @@ func (m model) View() tea.View {
 	}
 	b.WriteString("\n\n← →, h l to move, q to quit\n")
 
-	return tea.NewView(b.String())
+	// A pink rounded box.
+	var boxStyle lipgloss.Style = lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(lipgloss.Color("205")).
+		Padding(1)
+
+	var left string = boxStyle.Render("face goes here")
+	var right string = b.String()
+
+	// Put the two blocks side by side, lined up at the top.
+	var page string = lipgloss.JoinHorizontal(lipgloss.Top, left, "  ", right)
+
+	return tea.NewView(page)
 }
 
 func main() {
