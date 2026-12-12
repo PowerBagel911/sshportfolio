@@ -64,8 +64,23 @@ func (m model) View() tea.View {
 		case "About":
 			return tea.NewView(content.Tri.Bio)
 		case "Experience":
-			return tea.NewView(content.Tri.Jobs[0].Company + " - " + content.Tri.Jobs[0].Role)
-
+			// Loop over every job, then over every highlight inside that job.
+			for _, job := range content.Tri.Jobs {
+				b.WriteString(job.Company)
+				b.WriteString(" - ")
+				b.WriteString(job.Role)
+				b.WriteString(" (")
+				b.WriteString(job.Dates)
+				b.WriteString(")\n")
+				for _, highlight := range job.Highlights {
+					b.WriteString("  • ")
+					b.WriteString(highlight)
+					b.WriteString("\n")
+				}
+				b.WriteString("\n") // empty line between jobs
+			}
+			b.WriteString("esc to go back\n")
+			return tea.NewView(b.String())
 		}
 		return tea.NewView("coming soon")
 	}
