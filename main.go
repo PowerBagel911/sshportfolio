@@ -26,7 +26,7 @@ func newModel() model {
 	}
 }
 
-// Init runs once at startup. nil = no command to run.
+// Init runs once at startup.
 func (m model) Init() tea.Cmd {
 	return nil
 }
@@ -68,30 +68,41 @@ func (m model) View() tea.View {
 	// -----------------------------------------------------------
 
 	if m.open {
-		switch m.sections[m.selected] {
+		// 1. TITLE: same for every section.
+		b.WriteString(selectedStyle.Render(m.sections[m.selected]))
+		b.WriteString("\n\n")
 
+		// 2. BODY: different per section. Only writes into b, no return here.
+		switch m.sections[m.selected] {
 		case "About":
-			return tea.NewView(content.Tri.Bio)
+			var wrap lipgloss.Style = lipgloss.NewStyle().Width(70)
+        	b.WriteString(wrap.Render(content.Tri.Bio))
 		case "Experience":
 			// Loop over every job, then over every highlight inside that job.
-			for _, job := range content.Tri.Jobs {
+			for i, job := range content.Tri.Jobs {
+				if i > 0 {
+					b.WriteString("\n\n") // empty line between jobs (not before the first)
+				}
 				b.WriteString(job.Company)
 				b.WriteString(" - ")
 				b.WriteString(job.Role)
 				b.WriteString(" (")
 				b.WriteString(job.Dates)
-				b.WriteString(")\n")
+				b.WriteString(")")
 				for _, highlight := range job.Highlights {
-					b.WriteString("  • ")
+					b.WriteString("\n  • ")
 					b.WriteString(highlight)
-					b.WriteString("\n")
 				}
-				b.WriteString("\n") // empty line between jobs
 			}
-			b.WriteString("esc to go back\n")
-			return tea.NewView(b.String())
+		default:
+			b.WriteString("coming soon")
 		}
-		return tea.NewView("coming soon")
+
+		// 3. FOOTER: same for every section.
+		b.WriteString("\n\nesc to go back")
+
+		// 4. One return for all sections.
+		return tea.NewView(b.String())
 	}
 
 	for i, name := range m.sections {
@@ -139,6 +150,7 @@ func main() {
 	// Some error handling
 	var err error
 
+	// run the program
 	_, err = p.Run()
 	if err != nil {
 		fmt.Println("error:", err)
