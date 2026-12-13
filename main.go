@@ -5,9 +5,10 @@ import (
 	"os"
 	"strings"
 
+	"sshportfolio/content"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"sshportfolio/content"
 )
 
 // model is the per-visitor UI state.
@@ -16,6 +17,8 @@ type model struct {
 	sections []string // names shown in the menu
 	selected int      // index of the highlighted section
 	open     bool
+	width    int // terminal size, filled in by tea.WindowSizeMsg
+	height   int
 }
 
 // newModel builds the starting state. wish calls this once per visit.
@@ -34,6 +37,10 @@ func (m model) Init() tea.Cmd {
 // Update is the only place state changes: old model + message -> new model.
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		// Sent once at startup and again on every resize.
+		m.width = msg.Width
+		m.height = msg.Height
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "right", "l":
@@ -76,7 +83,7 @@ func (m model) View() tea.View {
 		switch m.sections[m.selected] {
 		case "About":
 			var wrap lipgloss.Style = lipgloss.NewStyle().Width(70)
-        	b.WriteString(wrap.Render(content.Tri.Bio))
+			b.WriteString(wrap.Render(content.Tri.Bio))
 		case "Experience":
 			// Loop over every job, then over every highlight inside that job.
 			for i, job := range content.Tri.Jobs {
@@ -102,7 +109,7 @@ func (m model) View() tea.View {
 		b.WriteString("\n\nesc to go back")
 
 		// 4. One return for all sections.
-		return tea.NewView(b.String())
+		return m.centered(b.String())
 	}
 
 	for i, name := range m.sections {
@@ -141,7 +148,19 @@ func (m model) View() tea.View {
 	// Put the two blocks side by side, lined up at the top.
 	var page string = lipgloss.JoinHorizontal(lipgloss.Top, left, "   ", right)
 
-	return tea.NewView(page)
+	return m.centered(page)
+}
+
+// centered puts content in the middle of the terminal, in full-screen mode.
+func (m model) centered(page string) tea.View {
+	// Place pads page with spaces so it sits in the centre of a
+	// width x height box. Before the first WindowSizeMsg both are 0,
+	// and Place just returns page unchanged.
+	var screen string = lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, page)
+
+	var v tea.View = tea.NewView(screen)
+	v.AltScreen = true // take over the whole window, like vim; prompt comes back on quit
+	return v
 }
 
 func main() {
