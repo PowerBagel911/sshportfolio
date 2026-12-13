@@ -56,10 +56,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 
 		m.frame++
-		if (m.frame < introFrames) {
-			return m, tick() // ask for the next tick
-		}
-		// intro finished: return no command, so the ticks stop
+		// Keep ticking forever: the intro uses the first frames, then the
+		// shimmer keeps using frame to slide the banner colours.
+		return m, tick()
 	case tea.WindowSizeMsg:
 		// Sent once at startup and again on every resize.
 		m.width = msg.Width
@@ -175,7 +174,7 @@ func (m model) View() tea.View {
 	var left string = boxStyle.Render(faceArt)
 
 	// RIGHT: banner, tagline, menu and help, stacked top to bottom.
-	var banner string = gradient(bannerArt,
+	var banner string = gradient(bannerArt, m.frame/2, // shift 1 column every 3 ticks (~90ms)
 		lipgloss.Color("205"), lipgloss.Color("#8A5CF6"), lipgloss.Color("#38BDF8"))
 
 	var right string = lipgloss.JoinVertical(lipgloss.Left,
