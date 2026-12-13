@@ -9,10 +9,6 @@ var Tri = Profile{
 			Company: "Quest Payment Systems",
 			Role:    "Software Engineer",
 			Dates:   "02/2026-Now",
-			Highlights: []string{
-				"TODO: something you built",
-				"TODO: something you improved",
-			},
 		},
 	},
 	Links: []Link{

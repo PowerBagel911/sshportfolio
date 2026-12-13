@@ -21,7 +21,22 @@ type model struct {
 	width    int // terminal size, filled in by tea.WindowSizeMsg
 	height   int
 	frame    int // counts ticks since start; drives the intro animation
+	revealAt int // frame when the current scan-line reveal started
+
+	demo    game // self-playing table on the home screen
+	match   game // full-screen game against the computer
+	playing bool // true while the visitor is in a match
+	loaded  bool // false until the intro has finished drawing the page
 }
+
+// homeHelp is the hint line under the menu on the home screen.
+const homeHelp string = "← → / h l to move, enter to open, p to play, q to quit"
+
+// faceBoxStyle draws the grey rounded box around the face art.
+var faceBoxStyle lipgloss.Style = lipgloss.NewStyle().
+	Border(lipgloss.RoundedBorder()).
+	BorderForeground(lipgloss.Color("240")).
+	Padding(1)
 
 // introFrames is how many ticks the intro lasts. The home page is about
 // 31 rows tall and the scan line moves 1 row per tick, so 40 leaves room.
@@ -39,9 +54,22 @@ func tick() tea.Cmd {
 
 // newModel builds the starting state. wish calls this once per visit.
 func newModel() model {
+	// Size the demo table to fill the space under the help line, so its
+	// bottom lines up with the face box. Measured, not typed in, so it
+	// still fits if the face art changes.
+	var faceH int = lipgloss.Height(faceBoxStyle.Render(faceArt))
+	// TrimRight: banner.txt ends with a newline, which Height would count as an extra row.
+	var textRows int = lipgloss.Height(strings.TrimRight(bannerArt, "\n")) + 6 // banner, blank, tagline, blank, menu, blank, help
+	var tableH int = faceH - textRows - 1 - 1 - 2                              // minus blank line, score line, top+bottom border
+	var tableW int = lipgloss.Width(homeHelp) - 2                              // as wide as the help line, minus the side borders
+
+	// Every visit gets a different seed, so every visitor sees a different rally.
+	var seed uint64 = uint64(time.Now().UnixNano())
+
 	return model{
 		sections: []string{"About", "Experience", "Projects", "Contact"},
 		selected: 0,
+		demo:     newGame(tableW, tableH, seed, false),
 	}
 }
 
@@ -56,8 +84,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 
 		m.frame++
+		if m.frame >= introFrames {
+			m.loaded = true // the intro sweep is done: the page is fully drawn
+		}
+		// Advance whichever ping pong table is on screen.
+		if m.playing {
+			m.match = m.match.step()
+		} else if (m.loaded) && (!m.open) {
+			m.demo = m.demo.step() // the demo pauses while a section is open
+		}
 		// Keep ticking forever: the intro uses the first frames, then the
-		// shimmer keeps using frame to slide the banner colours.
+		// shimmer and the tables keep using every tick.
 		return m, tick()
 	case tea.WindowSizeMsg:
 		// Sent once at startup and again on every resize.
@@ -67,9 +104,33 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Any key (except quit) during the intro skips to the end.
 		if (m.frame < introFrames) && (msg.String() != "q") && (msg.String() != "ctrl+c") {
 			m.frame = introFrames
+			m.loaded = true // skipping the intro counts as loaded
+			return m, nil
+		}
+		// In a match, the keys control your paddle instead of the menu.
+		if m.playing {
+			switch msg.String() {
+			case "up", "k":
+				m.match = m.match.movePlayer(-1)
+			case "down", "j":
+				m.match = m.match.movePlayer(1)
+			case "p":
+				if m.match.over {
+					m = m.startMatch() // play again
+				}
+			case "esc", "backspace":
+				m.playing = false
+				m.revealAt = m.frame
+			case "q", "ctrl+c":
+				return m, tea.Quit
+			}
 			return m, nil
 		}
 		switch msg.String() {
+		case "p":
+			if !m.open {
+				m = m.startMatch()
+			}
 		case "right", "l":
 			if (!m.open) && (m.selected < len(m.sections)-1) {
 				m.selected++
@@ -79,9 +140,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.selected--
 			}
 		case "enter":
-			m.open = true
+			if !m.open {
+				m.open = true
+				m.revealAt = m.frame // start a new scan-line reveal
+			}
 		case "esc", "backspace":
-			m.open = false // back to the menu; selected is unchanged
+			if m.open {
+				m.open = false // back to the menu; selected is unchanged
+				m.revealAt = m.frame
+			}
 		case "q", "ctrl+c":
 			return m, tea.Quit
 		}
@@ -91,6 +158,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // "View" only reads the model and describes the screen.
 func (m model) View() tea.View {
+	if m.playing {
+		return m.centered(m.reveal(m.matchView()))
+	}
 
 	var b strings.Builder
 
@@ -136,12 +206,17 @@ func (m model) View() tea.View {
 				if i > 0 {
 					b.WriteString("\n")
 				}
-				var linkStyle lipgloss.Style = lipgloss.NewStyle().
-					Foreground(lipgloss.Color("205")).
-					Underline(true).
-					Hyperlink(link.URL)
 				b.WriteString(labelStyle.Render(link.Label))
-				b.WriteString(linkStyle.Render(link.Text))
+				b.WriteString(renderLink(link))
+			}
+		case "Projects":
+			// For now: point visitors to GitHub. Find the link by its label
+			// so the order of Links in tri.go doesn't matter.
+			b.WriteString("Everything I build lives on GitHub:\n\n")
+			for _, link := range content.Tri.Links {
+				if link.Label == "GitHub" {
+					b.WriteString(renderLink(link))
+				}
 			}
 		default:
 			b.WriteString("coming soon")
@@ -151,7 +226,7 @@ func (m model) View() tea.View {
 		b.WriteString("\n\nesc to go back")
 
 		// 4. One return for all sections.
-		return m.centered(b.String())
+		return m.centered(m.reveal(b.String()))
 	}
 
 	for i, name := range m.sections {
@@ -166,15 +241,11 @@ func (m model) View() tea.View {
 	}
 	var menuLine string = b.String()
 
-	// LEFT: the face art inside a pink rounded box.
-	var boxStyle lipgloss.Style = lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color("240")).
-		Padding(1)
-	var left string = boxStyle.Render(faceArt)
+	// LEFT: the face art inside a grey rounded box.
+	var left string = faceBoxStyle.Render(faceArt)
 
 	// RIGHT: banner, tagline, menu and help, stacked top to bottom.
-	var banner string = gradient(bannerArt, m.frame/2, // shift 1 column every 3 ticks (~90ms)
+	var banner string = gradient(bannerArt, m.frame/2, // shift 1 column every 2 ticks (~60ms)
 		lipgloss.Color("205"), lipgloss.Color("#8A5CF6"), lipgloss.Color("#38BDF8"))
 
 	var right string = lipgloss.JoinVertical(lipgloss.Left,
@@ -184,7 +255,9 @@ func (m model) View() tea.View {
 		"",
 		menuLine,
 		"",
-		"← → / h l to move, enter to open, q to quit",
+		homeHelp,
+		"",
+		m.demo.view(), // the self-playing ping pong table
 	)
 
 	// Put the two blocks side by side, lined up at the top.
@@ -193,11 +266,39 @@ func (m model) View() tea.View {
 	return m.centered(m.reveal(page))
 }
 
-// reveal draws the page top to bottom during the intro: rows above the
+// startMatch begins a new full-screen game sized to the terminal.
+func (m model) startMatch() model {
+	// Leave a little margin, and room for the score, help and result lines.
+	var w int = max(30, m.width-6)
+	var h int = max(10, m.height-7)
+	m.match = newGame(w, h, uint64(time.Now().UnixNano()), true)
+	// Hold the first serve until the scan line has drawn the whole table
+	// (1 row per tick; the match screen is the table plus 5 rows of text/border).
+	m.match.wait = serveWait + h + 5
+	m.playing = true
+	m.revealAt = m.frame // sweep the scan line in, like a section
+	return m
+}
+
+// matchView is the full-screen game: table, then a status line.
+func (m model) matchView() string {
+	var status string = "↑ ↓ / k j to move · esc to go home"
+	if m.match.over {
+		var result string = "computer wins"
+		if m.match.scoreL > m.match.scoreR {
+			result = "you win!"
+		}
+		var pink lipgloss.Style = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("205"))
+		status = pink.Render(result) + " · p to play again · esc to go home"
+	}
+	return lipgloss.JoinVertical(lipgloss.Center, m.match.view(), "", status)
+}
+
+// reveal draws the page top to bottom (the intro, and every screen change): rows above the
 // scan line are shown, the scan line is a grey bar, rows below are blank.
 func (m model) reveal(page string) string {
 	var lines []string = strings.Split(page, "\n")
-	var row int = m.frame // the scan line moves down 1 row per tick
+	var row int = m.frame - m.revealAt // ticks since this reveal started = 1 row per tick
 	if row >= len(lines) {
 		return page // intro done: show everything
 	}
@@ -242,4 +343,14 @@ func main() {
 		fmt.Println("error:", err)
 		os.Exit(1)
 	}
+}
+
+// renderLink draws a link as underlined pink text that is clickable in
+// terminals that support hyperlinks (OSC 8). Used by Contact and Projects.
+func renderLink(link content.Link) string {
+	var style lipgloss.Style = lipgloss.NewStyle().
+		Foreground(lipgloss.Color("205")).
+		Underline(true).
+		Hyperlink(link.URL)
+	return style.Render(link.Text)
 }
