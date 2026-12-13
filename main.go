@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"sshportfolio/content"
 
@@ -19,6 +20,21 @@ type model struct {
 	open     bool
 	width    int // terminal size, filled in by tea.WindowSizeMsg
 	height   int
+	frame    int // counts ticks since start; drives the intro animation
+}
+
+// introFrames is how many ticks the intro lasts. The home page is about
+// 31 rows tall and the scan line moves 1 row per tick, so 40 leaves room.
+const introFrames int = 40
+
+// tickMsg is our own message type: "30ms have passed".
+type tickMsg struct{}
+
+// tick asks Bubble Tea to send us a tickMsg after 30ms.
+func tick() tea.Cmd {
+	return tea.Tick(30*time.Millisecond, func(t time.Time) tea.Msg {
+		return tickMsg{}
+	})
 }
 
 // newModel builds the starting state. wish calls this once per visit.
@@ -29,19 +45,30 @@ func newModel() model {
 	}
 }
 
-// Init runs once at startup.
+// Init runs once at startup: start the clock for the intro.
 func (m model) Init() tea.Cmd {
-	return nil
+	return tick()
 }
 
 // Update is the only place state changes: old model + message -> new model.
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tickMsg:
+		m.frame++
+		if m.frame < introFrames {
+			return m, tick() // ask for the next tick
+		}
+		// intro finished: return no command, so the ticks stop
 	case tea.WindowSizeMsg:
 		// Sent once at startup and again on every resize.
 		m.width = msg.Width
 		m.height = msg.Height
 	case tea.KeyPressMsg:
+		// Any key (except quit) during the intro skips to the end.
+		if m.frame < introFrames && msg.String() != "q" && msg.String() != "ctrl+c" {
+			m.frame = introFrames
+			return m, nil
+		}
 		switch msg.String() {
 		case "right", "l":
 			if !m.open && m.selected < len(m.sections)-1 {
@@ -148,7 +175,32 @@ func (m model) View() tea.View {
 	// Put the two blocks side by side, lined up at the top.
 	var page string = lipgloss.JoinHorizontal(lipgloss.Top, left, "   ", right)
 
-	return m.centered(page)
+	return m.centered(m.reveal(page))
+}
+
+// reveal draws the page top to bottom during the intro: rows above the
+// scan line are shown, the scan line is a grey bar, rows below are blank.
+func (m model) reveal(page string) string {
+	var lines []string = strings.Split(page, "\n")
+	var row int = m.frame // the scan line moves down 1 row per tick
+	if row >= len(lines) {
+		return page // intro done: show everything
+	}
+
+	var w int = lipgloss.Width(page)
+	var scanStyle lipgloss.Style = lipgloss.NewStyle().Foreground(lipgloss.Color("245")) // grey
+
+	var out []string
+	for i, line := range lines {
+		if i < row {
+			out = append(out, line) // already revealed
+		} else if i == row {
+			out = append(out, scanStyle.Render(strings.Repeat("━", w))) // the scan line
+		} else {
+			out = append(out, strings.Repeat(" ", w)) // not yet: blank, keeps the size
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 // centered puts content in the middle of the terminal, in full-screen mode.
