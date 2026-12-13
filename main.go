@@ -129,6 +129,21 @@ func (m model) View() tea.View {
 					b.WriteString(highlight)
 				}
 			}
+		case "Contact":
+			// Each link: a fixed-width label, then underlined pink text that
+			// is clickable in terminals that support hyperlinks (OSC 8).
+			var labelStyle lipgloss.Style = lipgloss.NewStyle().Width(10)
+			for i, link := range content.Tri.Links {
+				if i > 0 {
+					b.WriteString("\n")
+				}
+				var linkStyle lipgloss.Style = lipgloss.NewStyle().
+					Foreground(lipgloss.Color("205")).
+					Underline(true).
+					Hyperlink(link.URL)
+				b.WriteString(labelStyle.Render(link.Label))
+				b.WriteString(linkStyle.Render(link.Text))
+			}
 		default:
 			b.WriteString("coming soon")
 		}

@@ -15,4 +15,9 @@ var Tri = Profile{
 			},
 		},
 	},
+	Links: []Link{
+		{Label: "GitHub", Text: "github.com/PowerBagel911", URL: "https://github.com/PowerBagel911"},
+		{Label: "LinkedIn", Text: "linkedin.com/in/tri-tran-b711972bb", URL: "https://www.linkedin.com/in/tri-tran-b711972bb/"},
+		{Label: "Email", Text: "tdt.tranductri@gmail.com", URL: "mailto:tdt.tranductri@gmail.com"},
+	},
 }

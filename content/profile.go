@@ -6,6 +6,7 @@ type Profile struct {
 	Tagline string
 	Bio     string
 	Jobs    []Job
+	Links   []Link
 }
 
 // Job is one entry in the work history.
@@ -14,4 +15,12 @@ type Job struct {
 	Role       string
 	Dates      string
 	Highlights []string
+}
+
+// Link is one way to reach the person. Text is what visitors see,
+// URL is where it goes when clicked.
+type Link struct {
+	Label string // e.g. "GitHub"
+	Text  string // shown on screen, e.g. "github.com/PowerBagel911"
+	URL   string // full address, e.g. "https://github.com/PowerBagel911"
 }
