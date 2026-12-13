@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"strings"
@@ -332,13 +333,18 @@ func (m model) centered(page string) tea.View {
 }
 
 func main() {
-	var p *tea.Program = tea.NewProgram(newModel())
+	// "go run ." serves over SSH. "go run . -local" runs straight in this
+	// terminal, which is quicker while working on the UI.
+	var local *bool = flag.Bool("local", false, "run in this terminal instead of serving over SSH")
+	flag.Parse()
 
-	// Some error handling
 	var err error
-
-	// run the program
-	_, err = p.Run()
+	if *local {
+		var p *tea.Program = tea.NewProgram(newModel())
+		_, err = p.Run()
+	} else {
+		err = serve()
+	}
 	if err != nil {
 		fmt.Println("error:", err)
 		os.Exit(1)
