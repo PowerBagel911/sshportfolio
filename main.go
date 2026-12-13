@@ -54,8 +54,9 @@ func (m model) Init() tea.Cmd {
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tickMsg:
+
 		m.frame++
-		if m.frame < introFrames {
+		if (m.frame < introFrames) {
 			return m, tick() // ask for the next tick
 		}
 		// intro finished: return no command, so the ticks stop
@@ -65,17 +66,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.height = msg.Height
 	case tea.KeyPressMsg:
 		// Any key (except quit) during the intro skips to the end.
-		if m.frame < introFrames && msg.String() != "q" && msg.String() != "ctrl+c" {
+		if (m.frame < introFrames) && (msg.String() != "q") && (msg.String() != "ctrl+c") {
 			m.frame = introFrames
 			return m, nil
 		}
 		switch msg.String() {
 		case "right", "l":
-			if !m.open && m.selected < len(m.sections)-1 {
+			if (!m.open) && (m.selected < len(m.sections)-1) {
 				m.selected++
 			}
 		case "left", "h":
-			if !m.open && m.selected > 0 {
+			if (!m.open) && (m.selected > 0) {
 				m.selected--
 			}
 		case "enter":
