@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -353,6 +354,9 @@ func main() {
 	var host *string = flag.String("host", envOr("HOST", "localhost"), "address to listen on (0.0.0.0 = everyone)")
 	var port *string = flag.String("port", envOr("SSHPORTFOLIO_PORT", "23234"), "port to listen on")
 	var hostKey *string = flag.String("hostkey", envOr("SSHPORTFOLIO_HOSTKEY", ".ssh/id_ed25519"), "path to the server's private host key")
+	// Session caps (see limits.go). Tune MAX_SESSIONS to the server's CPU.
+	var maxAll *string = flag.String("max-sessions", envOr("MAX_SESSIONS", "25"), "most sessions open at once, from everyone")
+	var maxEach *string = flag.String("max-per-ip", envOr("MAX_PER_IP", "3"), "most sessions open at once, from one address")
 	flag.Parse()
 
 	var err error
@@ -360,7 +364,16 @@ func main() {
 		var p *tea.Program = tea.NewProgram(newModel())
 		_, err = p.Run()
 	} else {
-		err = serve(*host, *port, *hostKey)
+		var all, each int
+		all, err = positiveInt("max-sessions", *maxAll)
+		if err == nil {
+			each, err = positiveInt("max-per-ip", *maxEach)
+		}
+		if err == nil {
+			// Raw connections get twice the session room, so a visitor whose
+			// connection is still closing never blocks their own next visit.
+			err = serve(*host, *port, *hostKey, newLimiter(all, each), newLimiter(2*all, 2*each))
+		}
 	}
 	if err != nil {
 		fmt.Println("error:", err)
@@ -376,6 +389,18 @@ func renderLink(link content.Link) string {
 		Underline(true).
 		Hyperlink(link.URL)
 	return style.Render(link.Text)
+}
+
+// positiveInt reads a setting that must be a whole number of at least 1,
+// so a typo in the server config stops the program instead of letting no one in.
+func positiveInt(name string, value string) (int, error) {
+	var n int
+	var err error
+	n, err = strconv.Atoi(value)
+	if (err != nil) || (n < 1) {
+		return 0, fmt.Errorf("%s must be a whole number of at least 1, got %q", name, value)
+	}
+	return n, nil
 }
 
 // envOr returns the environment variable called name, or fallback if it's unset or empty.

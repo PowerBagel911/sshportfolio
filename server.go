@@ -15,7 +15,6 @@ import (
 	"charm.land/wish/v2"
 	"charm.land/wish/v2/activeterm"
 	"charm.land/wish/v2/bubbletea"
-	"charm.land/wish/v2/logging"
 )
 
 // maxSession is a hard cap on one visit. The app also quits on its own after
@@ -29,20 +28,23 @@ const maxSession time.Duration = 30 * time.Minute
 //   - hostKeyPath: the server's identity. wish creates it on the first run if it
 //     doesn't exist. Keep it forever (visitors' known_hosts remember it) and
 //     never commit it (it's a private key).
-func serve(host string, port string, hostKeyPath string) error {
+//   - sessions / conns: caps on open sessions and raw connections, in total
+//     and per address (limits.go, conns.go)
+func serve(host string, port string, hostKeyPath string, sessions *limiter, conns *limiter) error {
 	var server *ssh.Server
 	var err error
 	server, err = wish.NewServer(
 		wish.WithAddress(net.JoinHostPort(host, port)),
 		wish.WithHostKeyPath(hostKeyPath),
 		wish.WithMaxTimeout(maxSession),
+		withConnLimits(conns),
 		// Middleware wraps the session handler like layers of an onion.
 		// The LAST one in this list runs FIRST, so a session goes:
-		// logging -> activeterm -> bubbletea (your app).
+		// limits (which also logs connect / disconnect) -> activeterm -> bubbletea (your app).
 		wish.WithMiddleware(
 			bubbletea.Middleware(teaHandler), // run one Bubble Tea program per visitor
 			activeterm.Middleware(),          // reject sessions with no terminal (e.g. ssh -T)
-			logging.Middleware(),             // log connect / disconnect
+			sessions.middleware(),            // turn away sessions over the caps, log the rest
 		),
 	)
 	if err != nil {
