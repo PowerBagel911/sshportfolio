@@ -18,22 +18,24 @@ import (
 	"charm.land/wish/v2/logging"
 )
 
-const (
-	host string = "localhost"
-	port string = "23234"
-	// hostKeyPath is the server's identity. wish creates it on the first run
-	// if it doesn't exist. Keep it forever (visitors' known_hosts remember it)
-	// and never commit it (it's a private key).
-	hostKeyPath string = ".ssh/id_ed25519"
-)
+// maxSession is a hard cap on one visit. The app also quits on its own after
+// idleTimeout (main.go) without a keypress; this catches anything that slips past.
+// (wish.WithIdleTimeout can't do the idle job: it resets on every write, and
+// the animations write a frame every 30ms, so it would never fire.)
+const maxSession time.Duration = 30 * time.Minute
 
-// serve runs the SSH server until Ctrl-C, then shuts it down cleanly.
-func serve() error {
+// serve runs the SSH server until Ctrl-C / SIGTERM, then shuts it down cleanly.
+//   - host: "localhost" = only this machine can connect; "0.0.0.0" = anyone (server)
+//   - hostKeyPath: the server's identity. wish creates it on the first run if it
+//     doesn't exist. Keep it forever (visitors' known_hosts remember it) and
+//     never commit it (it's a private key).
+func serve(host string, port string, hostKeyPath string) error {
 	var server *ssh.Server
 	var err error
 	server, err = wish.NewServer(
 		wish.WithAddress(net.JoinHostPort(host, port)),
 		wish.WithHostKeyPath(hostKeyPath),
+		wish.WithMaxTimeout(maxSession),
 		// Middleware wraps the session handler like layers of an onion.
 		// The LAST one in this list runs FIRST, so a session goes:
 		// logging -> activeterm -> bubbletea (your app).

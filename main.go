@@ -24,10 +24,11 @@ type model struct {
 	frame    int // counts ticks since start; drives the intro animation
 	revealAt int // frame when the current scan-line reveal started
 
-	demo    game // self-playing table on the home screen
-	match   game // full-screen game against the computer
-	playing bool // true while the visitor is in a match
-	loaded  bool // false until the intro has finished drawing the page
+	demo    game      // self-playing table on the home screen
+	match   game      // full-screen game against the computer
+	playing bool      // true while the visitor is in a match
+	loaded  bool      // false until the intro has finished drawing the page
+	lastKey time.Time // when the visitor last pressed a key; used to quit idle sessions
 }
 
 // homeHelp is the hint line under the menu on the home screen.
@@ -42,6 +43,10 @@ var faceBoxStyle lipgloss.Style = lipgloss.NewStyle().
 // introFrames is how many ticks the intro lasts. The home page is about
 // 31 rows tall and the scan line moves 1 row per tick, so 40 leaves room.
 const introFrames int = 40
+
+// idleTimeout: no keypress for this long and the session ends, so abandoned
+// windows don't keep a 30ms animation timer running on the server forever.
+const idleTimeout time.Duration = 10 * time.Minute
 
 // tickMsg is our own message type: "30ms have passed".
 type tickMsg struct{}
@@ -71,6 +76,7 @@ func newModel() model {
 		sections: []string{"About", "Experience", "Projects", "Contact"},
 		selected: 0,
 		demo:     newGame(tableW, tableH, seed, false),
+		lastKey:  time.Now(),
 	}
 }
 
@@ -85,6 +91,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 
 		m.frame++
+		// Nobody has touched a key for a long time: end the visit.
+		if time.Since(m.lastKey) > idleTimeout {
+			return m, tea.Quit
+		}
 		if m.frame >= introFrames {
 			m.loaded = true // the intro sweep is done: the page is fully drawn
 		}
@@ -102,6 +112,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = msg.Width
 		m.height = msg.Height
 	case tea.KeyPressMsg:
+		m.lastKey = time.Now() // the visitor is still here
 		// Any key (except quit) during the intro skips to the end.
 		if (m.frame < introFrames) && (msg.String() != "q") && (msg.String() != "ctrl+c") {
 			m.frame = introFrames
@@ -336,6 +347,12 @@ func main() {
 	// "go run ." serves over SSH. "go run . -local" runs straight in this
 	// terminal, which is quicker while working on the UI.
 	var local *bool = flag.Bool("local", false, "run in this terminal instead of serving over SSH")
+	// Each setting comes from (strongest first): a flag, an env variable, a default.
+	// The defaults are for testing on your Mac. On the server, set e.g.
+	// HOST=0.0.0.0 SSHPORTFOLIO_PORT=2222 (or pass -host / -port).
+	var host *string = flag.String("host", envOr("HOST", "localhost"), "address to listen on (0.0.0.0 = everyone)")
+	var port *string = flag.String("port", envOr("SSHPORTFOLIO_PORT", "23234"), "port to listen on")
+	var hostKey *string = flag.String("hostkey", envOr("SSHPORTFOLIO_HOSTKEY", ".ssh/id_ed25519"), "path to the server's private host key")
 	flag.Parse()
 
 	var err error
@@ -343,7 +360,7 @@ func main() {
 		var p *tea.Program = tea.NewProgram(newModel())
 		_, err = p.Run()
 	} else {
-		err = serve()
+		err = serve(*host, *port, *hostKey)
 	}
 	if err != nil {
 		fmt.Println("error:", err)
@@ -359,4 +376,13 @@ func renderLink(link content.Link) string {
 		Underline(true).
 		Hyperlink(link.URL)
 	return style.Render(link.Text)
+}
+
+// envOr returns the environment variable called name, or fallback if it's unset or empty.
+func envOr(name string, fallback string) string {
+	var value string = os.Getenv(name)
+	if value == "" {
+		return fallback
+	}
+	return value
 }

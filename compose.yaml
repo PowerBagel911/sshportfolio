@@ -1,0 +1,10 @@
+services:
+  sshportfolio:
+    build: .
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+    ports:
+      - "2222:23234"
+    volumes:
+      - ./hostkey:/data/.ssh
