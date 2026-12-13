@@ -2,9 +2,33 @@ services:
   sshportfolio:
     build: .
     restart: unless-stopped
+    # Normal Docker networking, not host mode: host mode would let the app
+    # reach services the server only exposes on localhost. IPv4 only, because
+    # Docker passes real IPv4 addresses through (the per-IP limits need them)
+    # but can hide IPv6 ones behind its own address.
+    ports:
+      - "0.0.0.0:2222:2222"
     environment:
       HOST: 0.0.0.0
-    ports:
-      - "2222:23234"
+      SSHPORTFOLIO_PORT: 2222
+      MAX_SESSIONS: 25 # tune to the server's CPU
+      MAX_PER_IP: 3
+    # Hard caps, so a flood slows the portfolio and nothing else on the server.
+    cpus: "1"
+    mem_limit: 256m
+    pids_limit: 200
+    # Locked down: runs as "nobody", with no special powers and a read-only
+    # filesystem. Before the first run on a new server:
+    #   mkdir -p hostkey && sudo chown 65534:65534 hostkey
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
     volumes:
       - ./hostkey:/data/.ssh
+    # Each visit logs a line; keep the logs from filling the disk.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
